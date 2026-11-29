@@ -127,20 +127,12 @@
   background: color-mix(in srgb, var(--color-ai) 16%, transparent);
 }
 
-/* Pushed to the far end of the row — it is the answer to "who am I talking
-   to", which is a different question from the context chips on the left. */
-.modelChip {
+.chipEnd {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   flex-shrink: 0;
-  padding: 2px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  line-height: 1.5;
-  white-space: nowrap;
 }
 
 /* Row 2: the input, with a prompt caret. */

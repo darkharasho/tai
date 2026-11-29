@@ -1,0 +1,94 @@
+.wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: default;
+}
+.pill:hover,
+.pill:focus-visible { border-color: var(--border-subtle); outline: none; }
+
+/* The number is the signal; colour only arrives once it matters. */
+.tone_ok { color: var(--text-muted); }
+.tone_warn { color: var(--color-warning); }
+.tone_high { color: var(--color-error); }
+
+.card {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 50;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md, 6px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.section { padding: 9px 12px; display: flex; flex-direction: column; gap: 8px; }
+.section + .section { border-top: 1px solid var(--border-subtle); }
+
+.heading {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.barRow {
+  display: grid;
+  grid-template-columns: 128px 1fr 34px;
+  align-items: center;
+  gap: 10px;
+}
+
+.barLabel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.barSub {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.fill { height: 100%; border-radius: 3px; transition: width 0.4s ease; }
+.fill_ok { background: var(--color-ai); }
+.fill_warn { background: var(--color-warning); }
+.fill_high { background: var(--color-error); }
+
+.barPct {
+  text-align: right;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}

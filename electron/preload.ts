@@ -90,6 +90,16 @@ contextBridge.exposeInMainWorld('tai', {
     setDaemonEnabled: (key: string, enabled: boolean) =>
       ipcRenderer.invoke('ai:setDaemonEnabled', key, enabled),
     models: () => ipcRenderer.invoke('ai:models'),
+    setupCommand: (provider: string, issue: string): Promise<{ command: string; display: string } | null> =>
+      ipcRenderer.invoke('ai:setupCommand', provider, issue),
+  },
+  usage: {
+    get: (provider: string, force?: boolean) => ipcRenderer.invoke('usage:get', provider, force),
+    onUpdate: (callback: (snapshot: any) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: any) => callback(snapshot);
+      ipcRenderer.on('usage:update', listener);
+      return () => ipcRenderer.removeListener('usage:update', listener);
+    },
   },
   git: {
     branch: (cwd: string): Promise<string | null> => ipcRenderer.invoke('git:branch', cwd),

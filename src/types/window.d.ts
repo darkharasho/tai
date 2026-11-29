@@ -45,6 +45,11 @@ declare global {
         setRemoteTarget: (key: string, target: string | null, mode: string) => Promise<boolean>;
         setDaemonEnabled: (key: string, enabled: boolean) => Promise<boolean>;
         models: () => Promise<{ models: import('../types').ClaudeModelOption[]; detected: boolean }>;
+        setupCommand?: (provider: string, issue: string) => Promise<{ command: string; display: string } | null>;
+      };
+      usage?: {
+        get: (provider: string, force?: boolean) => Promise<import('../utils/usageLimits').UsageSnapshot | null>;
+        onUpdate: (callback: (snapshot: import('../utils/usageLimits').UsageSnapshot) => void) => () => void;
       };
       git: {
         branch: (cwd: string) => Promise<string | null>;

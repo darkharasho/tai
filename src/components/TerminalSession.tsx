@@ -24,8 +24,13 @@ import { createClaudeProvider } from '@/providers/claude';
 import { createCodexProvider } from '@/providers/codex';
 import { createGeminiProvider } from '@/providers/gemini';
 import { useSettings } from '@/hooks/useSettings';
-import { useCodexModels, codexModelLabel } from '@/hooks/useCodexModels';
+import { useCodexModels } from '@/hooks/useCodexModels';
+import { useClaudeModels } from '@/hooks/useClaudeModels';
+import { modelChoice } from '@/utils/aiModelChoice';
+import { useProviderUsage } from '@/hooks/useProviderUsage';
+import type { ContextUsage } from '@/utils/usageLimits';
 import type { AIProvider, ContextMode, TrustLevel, AIEntry } from '@/types';
+import { setupIssueFromAnswer, setupIssueFromError, type ProviderSetup, type SetupIssue } from '@/utils/providerSetup';
 import { hasActiveAi } from '@/utils/hasActiveAi';
 import { hasPendingSudo, applySudoResolved, cancelPendingSudo } from '@/utils/sudoDisplay';
 import { patchBlock } from '@/utils/blockMeta';
@@ -108,7 +113,7 @@ function nextBlockId(): string {
 }
 
 export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visible, trustLevel, aiProvider, onContextModeChange, onRemoteChange, remoteExecMode, onRemoteExecModeChange, onTrustLevelChange, onAiWorkingChange, onAiNeedsInputChange }: TerminalSessionProps) {
-  const { config } = useSettings();
+  const { config, setSetting } = useSettings();
   const claudeModel = config['claude.model'] || 'sonnet';
   const claudeEffort = config['claude.effort'] || 'auto';
   const claudeShowReasoning = config['claude.showReasoning'] !== false;
@@ -122,9 +127,15 @@ export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visib
   const codexEffortSaved = config['codex.effort'] || '';
   const codexEffort = codexEffortSaved && (!codexModelOpt?.efforts || codexModelOpt.efforts.includes(codexEffortSaved))
     ? codexEffortSaved : '';
-  const chipModel = aiProvider === 'claude' ? claudeModel
-    : aiProvider === 'codex' ? codexModelLabel(codexCatalog, codexModel || codexCatalog.configModel)
-    : undefined;
+  const claudeModels = useClaudeModels();
+  // What the composer's model chip shows and lets you switch.
+  const modelChoiceView = modelChoice(aiProvider, config, claudeModels, codexCatalog);
+  const { snapshot: usageSnapshot, refresh: refreshUsage } = useProviderUsage(aiProvider, visible);
+  const refreshUsageRef = useRef(refreshUsage);
+  refreshUsageRef.current = refreshUsage;
+  // This tab's context fill, as the provider last reported it.
+  const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
+  useEffect(() => { setContextUsage(null); }, [aiProvider]);
   // Seed with the previous session's finished blocks (rendered collapsed
   // under the resume rail); best-effort, so a corrupt payload just yields an
   // empty session. Read once — persisting during this session must not
@@ -392,6 +403,11 @@ export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visib
       if (msg.type === 'remote:daemon_disconnected') {
         setRemoteSystemInfo(''); remoteSystemInfoRef.current = '';
         showDaemonToast('Daemon disconnected', false);
+      }
+      // Context fill is reported after the turn's done, once the per-turn
+      // listener is gone — so it lands here.
+      if (msg.type === 'context_usage' && typeof msg.used === 'number' && typeof msg.total === 'number' && msg.total > 0) {
+        setContextUsage({ used: msg.used, total: msg.total });
       }
       // AI sudo (askpass broker). Handled here, not in the per-turn listener,
       // so a resolution that arrives after Stop or outside a turn still lands.
@@ -965,14 +981,24 @@ export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visib
     // Entries before this index belong to an earlier turn of the same block
     // (the one that ended to wait on a background task) and are never merged into.
     let turnStart = 0;
+    // Set once the provider reports it can't run (signed out / CLI missing);
+    // the block then offers the fix. Sticky for the turn.
+    const turnProvider = providerRef.current.id as AIProvider;
+    let setupIssue: SetupIssue | null = null;
+    const noteSetupIssue = (issue: SetupIssue | null) => {
+      // "Not installed" is the root cause when both show up.
+      if (issue && setupIssue !== 'not-installed') setupIssue = issue;
+    };
 
     const updateItem = () => {
       const contentParts = entries.filter(e => e.kind === 'text').map(e => e.text);
       const content = contentParts.join('\n\n');
       const entriesSnapshot = [...entries];
+      for (const part of contentParts) noteSetupIssue(setupIssueFromAnswer(part));
+      const setup = setupIssue ? { provider: turnProvider, issue: setupIssue } : undefined;
       setDisplayItems(prev => prev.map(item =>
         item.type === 'ai' && item.id === currentAiId
-          ? { ...item, content, entries: entriesSnapshot, waitingOn: undefined }
+          ? { ...item, content, entries: entriesSnapshot, waitingOn: undefined, setup }
           : item
       ));
     };
@@ -1221,6 +1247,16 @@ export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visib
 
       if (msg.type === 'error' && msg.text) {
         gotContent = true;
+        const issue = setupIssueFromError(msg.text) ?? (msg.category === 'auth' ? 'signed-out' : null);
+        // A CLI that can't authenticate retries and logs every attempt; once
+        // the banner names the cause, the repeats only bury it.
+        const repeat = issue !== null && setupIssue !== null;
+        noteSetupIssue(issue);
+        if (repeat) {
+          updateItem();
+          fallbackQueueToInput();
+          return;
+        }
         const errorText = `**Error:** ${msg.text}`;
         const lastIdx = entries.length - 1;
         const lastEntry = lastIdx >= 0 ? entries[lastIdx] : null;
@@ -1255,6 +1291,7 @@ export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visib
       }
 
       if (msg.type === 'done') {
+        refreshUsageRef.current();
         if (!gotContent) {
           setDisplayItems(prev => prev.filter(item => !(item.type === 'ai' && item.id === currentAiId)));
           aiCleanupRef.current = null;
@@ -1398,6 +1435,14 @@ export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visib
     executeCommand(command);
   }, [executeCommand, promptInfo, beginSession]);
   useEffect(() => { rerunRef.current = handleRerun; }, [handleRerun]);
+
+  // A provider banner's fix (sign in / install) runs as an ordinary command in
+  // this shell, so the user sees the CLI's own login prompts and URLs.
+  const handleProviderSetup = useCallback(async (setup: ProviderSetup) => {
+    const cmd = await window.tai?.ai?.setupCommand?.(setup.provider, setup.issue);
+    if (!cmd) return;
+    handleRerun(cmd.command, cmd.display);
+  }, [handleRerun]);
 
   const handleStopAI = useCallback(() => {
     // Always, even with no live turn (a prompt can arrive outside one): cancel
@@ -1975,6 +2020,7 @@ export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visib
             aiSuggestedCommands.current.add(toRun);
             handleRerun(toRun, cmd);
           }}
+          onProviderSetup={handleProviderSetup}
           onToolApprove={handleToolApprove}
           onToolReject={handleToolReject}
           onStopAI={handleStopAI}
@@ -2161,7 +2207,10 @@ export function TerminalSession({ tabId, tabLabel, ptyId, cwd: initialCwd, visib
             lastExitCode={lastFinalizedExit}
             aiNextCommandRefine={aiNextCommandRefine}
             onRequestAiSuggestion={singleShotAi}
-            model={chipModel}
+            modelChoice={modelChoiceView}
+            onModelChoiceChange={setSetting}
+            usage={usageSnapshot}
+            contextUsage={contextUsage}
           />
         </div>
       )}

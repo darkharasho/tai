@@ -7,6 +7,10 @@ import { loadLearnedVerdicts, recordCorrection } from '@/utils/classifierMemory'
 import { stripForceShellPrefix, shouldShowAutoBadge } from '@/utils/inputModeUx';
 import { describeProvenance, formatBranchChip, describeBranch, type PredictionSource } from '@/utils/composerStatus';
 import { buildNextCommandPrompt, extractCommand } from '@/utils/aiNextCommand';
+import { ModelChip } from './ModelChip';
+import { UsagePill } from './UsagePill';
+import type { ContextUsage, UsageSnapshot } from '@/utils/usageLimits';
+import type { ModelChoice } from '@/utils/aiModelChoice';
 import styles from './TerminalInput.module.css';
 import { ShieldCheck, ShieldOff, Folder, Sparkles, TerminalSquare, GitBranch } from 'lucide-react';
 import type { AIProvider, TrustLevel } from '@/types';
@@ -101,8 +105,14 @@ interface TerminalInputProps {
   lastCommand?: string;
   lastExitCode?: number;
   aiNextCommandRefine?: boolean;
-  /** Model label for the chip at the right of the chip row. AI mode only. */
-  model?: string;
+  /** Model + effort for the chip at the right of the chip row. AI mode only. */
+  modelChoice?: ModelChoice;
+  /** Writes a model/effort setting picked from the chip. */
+  onModelChoiceChange?: (key: string, value: string) => void;
+  /** Plan usage for the usage pill. AI mode only. */
+  usage?: UsageSnapshot | null;
+  /** This tab's context-window fill. */
+  contextUsage?: ContextUsage | null;
   /** Called with a prompt string and abort signal when AI next-command refine is enabled and a zero-state
    *  suggestion is showing. The caller should resolve with the raw AI text response (or reject/throw to
    *  cancel silently). The signal fires when the effect is torn down or conditions no longer hold. */
@@ -147,7 +157,7 @@ export function RemoteAiPill({ view, onEnable, onSetMode, onDismiss }: RemoteAiP
   );
 }
 
-export const TerminalInput = forwardRef<TerminalInputHandle, TerminalInputProps>(function TerminalInput({ onSubmit, mode, onModeChange, disabled, cwd, ptyId, commandIndex, promptInfo, shellIntegrated, history = [], onClear, initialValue, remoteAiView, onEnableRemoteAi, onSetRemoteAiMode, onDismissRemoteAi, aiProvider, trustLevel, onTrustLevelChange, lastCommand, lastExitCode, aiNextCommandRefine, onRequestAiSuggestion, model }, ref) {
+export const TerminalInput = forwardRef<TerminalInputHandle, TerminalInputProps>(function TerminalInput({ onSubmit, mode, onModeChange, disabled, cwd, ptyId, commandIndex, promptInfo, shellIntegrated, history = [], onClear, initialValue, remoteAiView, onEnableRemoteAi, onSetRemoteAiMode, onDismissRemoteAi, aiProvider, trustLevel, onTrustLevelChange, lastCommand, lastExitCode, aiNextCommandRefine, onRequestAiSuggestion, modelChoice, onModelChoiceChange, usage, contextUsage }, ref) {
   const [value, setValue] = useState(initialValue || '');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const historyIndexRef = useRef(-1);
@@ -659,8 +669,19 @@ export const TerminalInput = forwardRef<TerminalInputHandle, TerminalInputProps>
               <span className={styles.permLabel}>{PERM_LABELS[aiProvider][trustLevel]}</span>
             </button>
           )}
-          {isAI && model && (
-            <span className={styles.modelChip} title={`Model: ${model}`}>{model}</span>
+          {isAI && (
+            /* Pushed to the far end of the row: usage and model answer "who am
+               I talking to, and how much is left" — not the context chips' question. */
+            <div className={styles.chipEnd}>
+              <UsagePill snapshot={usage ?? null} context={contextUsage} />
+              {modelChoice && onModelChoiceChange && (
+                <ModelChip
+                  choice={modelChoice}
+                  onChange={onModelChoiceChange}
+                  onDone={() => inputRef.current?.focus()}
+                />
+              )}
+            </div>
           )}
         </div>
         <div className={styles.row}>

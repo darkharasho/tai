@@ -3,7 +3,8 @@ import { X, Settings, ChevronDown, Check, RefreshCw } from 'lucide-react';
 import type { TrustLevel, AIProvider } from '@/types';
 import { Toggle } from './Toggle';
 import { THEME_OPTIONS } from '@/theme/themes';
-import { useCodexModels, codexModelLabel } from '@/hooks/useCodexModels';
+import { useCodexModels } from '@/hooks/useCodexModels';
+import { modelChoice } from '@/utils/aiModelChoice';
 import styles from './Settings.module.css';
 
 interface SettingsOverlayProps {
@@ -52,29 +53,6 @@ const CLOSE_ACTION_OPTIONS = [
   { value: 'tray', label: 'Keep running in the tray' },
   { value: 'quit', label: 'Quit' },
 ];
-
-const CLAUDE_MODEL_OPTIONS = [
-  { value: 'default', label: 'Default' },
-  { value: 'best', label: 'Best' },
-  { value: 'opus', label: 'Opus 4.8' },
-  { value: 'opus[1m]', label: 'Opus 4.8 (1M context)' },
-  { value: 'sonnet', label: 'Sonnet 4.6' },
-  { value: 'sonnet[1m]', label: 'Sonnet 4.6 (1M context)' },
-  { value: 'haiku', label: 'Haiku 4.5' },
-  { value: 'opusplan', label: 'Opus Plan' },
-];
-
-const CLAUDE_EFFORT_OPTIONS = [
-  { value: 'auto', label: 'Default' },
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'max', label: 'Max (Opus only)' },
-];
-
-function capitalize(s: string): string {
-  return s === 'xhigh' ? 'Extra High' : s.charAt(0).toUpperCase() + s.slice(1);
-}
 
 function CustomDropdown({ value, options, onChange }: {
   value: string;
@@ -132,25 +110,9 @@ export function SettingsOverlay({ visible, onClose, config, onSet, trustLevel, o
   const [version, setVersion] = useState('');
   const [updateStatus, setUpdateStatus] = useState<'idle' | 'checking' | 'up-to-date' | 'available' | 'error'>('idle');
 
-  const modelOptions = availableModels?.length ? availableModels : CLAUDE_MODEL_OPTIONS;
-
-  // Codex models come from the CLI's own catalog. "Default" leaves the choice
-  // to ~/.codex/config.toml; a saved model that has dropped out of the catalog
-  // reads as Default too (that's what gets sent).
+  // Same choices the composer's model chip offers (src/utils/aiModelChoice).
   const codexCatalog = useCodexModels(visible && aiProvider === 'codex');
-  const codexDefaultLabel = codexModelLabel(codexCatalog, codexCatalog.configModel);
-  const codexModelOptions = [
-    { value: '', label: codexDefaultLabel ? `Default (${codexDefaultLabel})` : 'Default' },
-    ...codexCatalog.models.map(m => ({ value: m.value, label: m.label })),
-  ];
-  const codexModelValue = codexCatalog.models.some(m => m.value === config['codex.model']) ? config['codex.model'] : '';
-  const codexActive = codexCatalog.models.find(m => m.value === (codexModelValue || codexCatalog.configModel));
-  const codexEfforts = codexActive?.efforts ?? ['low', 'medium', 'high'];
-  const codexEffortOptions = [
-    { value: '', label: codexActive?.defaultEffort ? `Default (${capitalize(codexActive.defaultEffort)})` : 'Default' },
-    ...codexEfforts.map(e => ({ value: e, label: capitalize(e) })),
-  ];
-  const codexEffortValue = codexEfforts.includes(config['codex.effort']) ? config['codex.effort'] : '';
+  const choice = modelChoice(aiProvider, config, availableModels ?? [], codexCatalog);
 
   useEffect(() => {
     if (visible) {
@@ -262,12 +224,12 @@ export function SettingsOverlay({ visible, onClose, config, onSet, trustLevel, o
                   {aiProvider === 'claude' && (<>
                   <div className={styles.sectionTitle}>Claude</div>
                   <SettingRow label="Model" value={
-                    <CustomDropdown value={config['claude.model'] || 'sonnet'} options={modelOptions}
-                      onChange={v => onSet('claude.model', v)} />
+                    <CustomDropdown value={choice.model} options={choice.models}
+                      onChange={v => onSet(choice.modelKey, v)} />
                   } />
                   <SettingRow label="Reasoning Effort" value={
-                    <CustomDropdown value={config['claude.effort'] || 'auto'} options={CLAUDE_EFFORT_OPTIONS}
-                      onChange={v => onSet('claude.effort', v)} />
+                    <CustomDropdown value={choice.effort} options={choice.efforts}
+                      onChange={v => onSet(choice.effortKey, v)} />
                   } />
                   <SettingRow label="Show Reasoning" value={
                     <Toggle checked={config['claude.showReasoning'] !== false}
@@ -277,12 +239,12 @@ export function SettingsOverlay({ visible, onClose, config, onSet, trustLevel, o
                   {aiProvider === 'codex' && (<>
                   <div className={styles.sectionTitle}>Codex</div>
                   <SettingRow label="Model" value={
-                    <CustomDropdown value={codexModelValue} options={codexModelOptions}
-                      onChange={v => onSet('codex.model', v)} />
+                    <CustomDropdown value={choice.model} options={choice.models}
+                      onChange={v => onSet(choice.modelKey, v)} />
                   } />
                   <SettingRow label="Reasoning Effort" value={
-                    <CustomDropdown value={codexEffortValue} options={codexEffortOptions}
-                      onChange={v => onSet('codex.effort', v)} />
+                    <CustomDropdown value={choice.effort} options={choice.efforts}
+                      onChange={v => onSet(choice.effortKey, v)} />
                   } />
                   </>)}
                 </>

@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import { Terminal, Copy, Square, Check, X, Circle, FileText, Pencil, FolderSearch, Search, Globe, ChevronRight, ChevronDown, CornerDownRight, Brain, type LucideIcon } from 'lucide-react';
+import { Terminal, Copy, Square, Check, X, Circle, FileText, Pencil, FolderSearch, Search, Globe, ChevronRight, ChevronDown, CornerDownRight, Brain, KeyRound, type LucideIcon } from 'lucide-react';
 import type { AIEntry, AIProvider } from '@/types';
 import styles from './InlineAIBlock.module.css';
 import ToolCallBody, { formatToolLabel } from './ToolCallBody';
 import { QueuedChip } from './QueuedChip';
 import { useSettings } from '@/hooks/useSettings';
+import { setupCopy, type ProviderSetup } from '@/utils/providerSetup';
 
 const PROVIDER_NAMES: Record<AIProvider, string> = {
   claude: 'Claude',
@@ -48,6 +49,10 @@ interface InlineAIBlockProps {
   isFollowup?: boolean;
   /** True when this message was sent to AI operating on a remote host. */
   isRemote?: boolean;
+  /** The provider couldn't run: signed out or CLI missing. */
+  setup?: ProviderSetup;
+  /** Runs the fix for `setup` in the terminal. */
+  onSetup?: (setup: ProviderSetup) => void;
 }
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
@@ -118,6 +123,8 @@ export function InlineAIBlock({
   onRemoveQueued,
   isFollowup = false,
   isRemote = false,
+  setup,
+  onSetup,
 }: InlineAIBlockProps) {
   const runnableCommands = new Set(suggestedCommands ?? []);
   const { config } = useSettings();
@@ -370,6 +377,8 @@ export function InlineAIBlock({
               )}
             </div>
 
+            {setup && <SetupBanner setup={setup} isRemote={isRemote} onSetup={onSetup} />}
+
             {queuedPrompts && queuedPrompts.length > 0 && onEditQueued && onRemoveQueued && (
               <div className={styles.queueRow}>
                 <span className={styles.queueLabel}>Queued</span>
@@ -389,6 +398,29 @@ export function InlineAIBlock({
             the exchange first, the bookkeeping after. */}
         {meta}
       </div>
+    </div>
+  );
+}
+
+/** Why the provider couldn't answer, with the one command that fixes it.
+ *  The command runs in this tab's shell, so on a remote host it would sign in
+ *  the wrong machine — there the banner only says what to run locally. */
+function SetupBanner({ setup, isRemote, onSetup }: { setup: ProviderSetup; isRemote: boolean; onSetup?: (s: ProviderSetup) => void }) {
+  const copy = setupCopy(setup);
+  return (
+    <div className={styles.setupBanner} role="alert" data-setup-issue={setup.issue}>
+      <KeyRound size={13} className={styles.setupIcon} />
+      <div className={styles.setupText}>
+        <span className={styles.setupTitle}>{copy.title}</span>
+        <span className={styles.setupDetail}>
+          {isRemote ? `${copy.detail} Use a local tab: this one is on a remote host.` : copy.detail}
+        </span>
+      </div>
+      {!isRemote && onSetup && (
+        <button className={styles.setupBtn} onClick={() => onSetup(setup)} data-setup-action>
+          {copy.action}
+        </button>
+      )}
     </div>
   );
 }

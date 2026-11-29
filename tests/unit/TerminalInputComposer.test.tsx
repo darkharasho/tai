@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom';
 import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { TerminalInput } from '../../src/components/TerminalInput';
+import { modelChoice } from '../../src/utils/aiModelChoice';
 import { createIndex, ingestBlock, type CommandIndex } from '../../src/utils/commandIndex';
 
 function indexWith(entries: Array<{ command: string; cwd?: string }>): CommandIndex {
@@ -127,14 +128,17 @@ describe('branch chip', () => {
 });
 
 describe('model chip', () => {
-  it('names the model in AI mode', () => {
-    setup({ mode: 'ai', model: 'sonnet' });
-    expect(screen.getByText('sonnet')).toBeInTheDocument();
+  const choice = modelChoice('claude', { 'claude.model': 'sonnet', 'claude.effort': 'high' }, [], { models: [], configModel: null });
+
+  it('names the model and effort in AI mode', () => {
+    setup({ mode: 'ai', modelChoice: choice, onModelChoiceChange: () => {} });
+    expect(screen.getByText('Sonnet 4.6')).toBeInTheDocument();
+    expect(screen.getByText('High')).toBeInTheDocument();
   });
 
   it('stays out of the way in shell mode, where no model is involved', () => {
-    setup({ mode: 'shell', model: 'sonnet' });
-    expect(screen.queryByText('sonnet')).not.toBeInTheDocument();
+    setup({ mode: 'shell', modelChoice: choice, onModelChoiceChange: () => {} });
+    expect(screen.queryByText('Sonnet 4.6')).not.toBeInTheDocument();
   });
 });
 

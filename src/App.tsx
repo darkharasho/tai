@@ -12,7 +12,8 @@ import { initExternalLinks } from './utils/externalLinks';
 import { useWhatsNew } from './hooks/useWhatsNew';
 import { setActiveTheme } from './theme/themes';
 import { useUpdateNotifier } from './hooks/useUpdateNotifier';
-import type { AIProvider, ContextMode, TabState, TrustLevel, ClaudeModelOption } from './types';
+import type { AIProvider, ContextMode, TabState, TrustLevel } from './types';
+import { useClaudeModels } from './hooks/useClaudeModels';
 
 const SHELL_NAMES = new Set(['bash', 'zsh', 'sh', 'fish', 'dash', 'ksh', 'csh', 'tcsh', 'nu', 'pwsh', 'powershell', 'cmd']);
 
@@ -24,7 +25,7 @@ function createTabState(defaults?: { trustLevel?: TrustLevel; aiProvider?: AIPro
 
 export default function App() {
   const { config, loaded: configLoaded, setSetting } = useSettings();
-  const [claudeModels, setClaudeModels] = useState<ClaudeModelOption[]>([]);
+  const claudeModels = useClaudeModels();
   const whatsNew = useWhatsNew();
   const updater = useUpdateNotifier();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -42,14 +43,6 @@ export default function App() {
     return window.tai?.window?.onMaximizedChange?.((m: boolean) => setMaximized(m));
   }, []);
 
-  // Prefetch the Claude models this account/org can actually use. Orgs can
-  // restrict models and 1M context is gated per-org, so we don't assume every
-  // model is available — ai:models derives the real set from ~/.claude.json.
-  useEffect(() => {
-    window.tai?.ai?.models?.().then((r) => {
-      if (r?.models?.length) setClaudeModels(r.models);
-    }).catch(() => {});
-  }, []);
 
   // If the persisted model isn't in the account's allowed set (e.g. access was
   // revoked, or a stale value), fall back to the recommended/first model so we

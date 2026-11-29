@@ -18,6 +18,7 @@ import { createIdleWatchdog } from './idleWatchdog';
 import { resolveClaudeExecutable } from './claudeExecutable';
 import { classifyProviderError } from '../../src/utils/classifyProviderError';
 import { askpassEnvFor, cancelAskpassForKey } from './askpassService';
+import { noteClaudeRateLimits } from './usage';
 import { BackgroundTaskTracker } from './claudeBackgroundTasks';
 
 const sshManager = new RemoteSshManager();
@@ -28,7 +29,7 @@ const WAKE_GRACE_MS = 30_000;
 // Resolved once: the CLI binary the SDK should spawn. Left null when we can't
 // find it, so the SDK falls back to its own lookup.
 let cachedExecutable: string | null | undefined;
-function claudeExecutable(): string | null {
+export function claudeExecutable(): string | null {
   if (cachedExecutable === undefined) {
     let appPath: string | null = null;
     try { appPath = app.getAppPath(); } catch { appPath = null; }
@@ -39,6 +40,30 @@ function claudeExecutable(): string | null {
     });
   }
   return cachedExecutable;
+}
+
+/** The SDK's usage call is a control request to the CLI; one per 30s is plenty. */
+const SDK_USAGE_MIN_INTERVAL_MS = 30_000;
+let lastSdkUsageAt = 0;
+
+/**
+ * After a turn: the context window's fill for this tab, and (throttled) the
+ * plan rate limits — the SDK reaches them even where the credentials live in
+ * the macOS Keychain and the usage service can't read a token. Fire and
+ * forget: a failure only means the pill keeps its previous numbers.
+ */
+function reportTurnUsage(win: BrowserWindow | null, key: string, q: ReturnType<typeof query>) {
+  q.getContextUsage().then((u) => {
+    if (u && u.maxTokens > 0) {
+      safeSend(win, 'ai:message', key, { type: 'context_usage', used: u.totalTokens, total: u.maxTokens });
+    }
+  }).catch(() => {});
+  const now = Date.now();
+  if (now - lastSdkUsageAt < SDK_USAGE_MIN_INTERVAL_MS) return;
+  lastSdkUsageAt = now;
+  q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET().then((u) => {
+    if (u?.rate_limits_available && u.rate_limits) noteClaudeRateLimits(u.rate_limits);
+  }).catch(() => {});
 }
 
 interface ClaudeState {
@@ -272,7 +297,10 @@ function startQuery(win: BrowserWindow | null, key: string, firstMessage: string
         if ((msg as any).session_id) state.sessionId = (msg as any).session_id;
         for (const env of tasks.process(msg, translateSdkMessage(msg))) safeSend(win, 'ai:message', key, env);
         syncTaskHold(tasks.runningCount > 0);
-        if (type === 'result') park();
+        if (type === 'result') {
+          park();
+          reportTurnUsage(win, key, q);
+        }
         if (tasks.awaitingWake && !stallTimer) {
           stallTimer = setTimeout(() => {
             stallTimer = null;

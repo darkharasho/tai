@@ -104,3 +104,27 @@ describe('InlineAIBlock turn layout', () => {
     expect(container.querySelector('[data-ai-turn]')!.textContent).toContain('\u276Fwhy is the sky blue?');
   });
 });
+
+describe('InlineAIBlock provider setup banner', () => {
+  const signedOut = { provider: 'claude' as const, issue: 'signed-out' as const };
+
+  it('offers a sign-in button that reports which provider and issue', () => {
+    const calls: unknown[] = [];
+    const { container, getByText } = renderTurn({ setup: signedOut, onSetup: (s: unknown) => calls.push(s) });
+    expect(getByText("Claude isn't signed in")).toBeInTheDocument();
+    fireEvent.click(container.querySelector('[data-setup-action]')!);
+    expect(calls).toEqual([signedOut]);
+  });
+
+  it('shows no banner without a setup issue', () => {
+    const { container } = renderTurn();
+    expect(container.querySelector('[data-setup-issue]')).toBeNull();
+  });
+
+  it('drops the button on a remote tab, where it would sign in the wrong machine', () => {
+    const { container } = renderTurn({ setup: signedOut, onSetup: () => {}, isRemote: true });
+    expect(container.querySelector('[data-setup-issue]')).toBeInTheDocument();
+    expect(container.querySelector('[data-setup-action]')).toBeNull();
+    expect(container.textContent).toContain('local tab');
+  });
+});

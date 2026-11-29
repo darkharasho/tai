@@ -12,6 +12,7 @@ import type { SessionKind } from '@/utils/sessionKind';
 import type { ReactNode } from 'react';
 import { groupConversations } from '@/utils/groupConversations';
 import { isPinnedToBottom } from '@/utils/scrollPolicy';
+import type { ProviderSetup } from '@/utils/providerSetup';
 import { ResumeRail, ResumeGroupHead, type ResumeStat } from './ResumeRail';
 import styles from './BlockList.module.css';
 
@@ -21,7 +22,7 @@ const PALETTE_KEY =
 
 export type DisplayItem =
   | { type: 'command'; block: SegmentedBlock; aiSuggested?: boolean; active?: boolean; awaitingInput?: boolean; restored?: boolean }
-  | { type: 'ai'; id: string; question: string; content: string; suggestedCommands: string[]; streaming: boolean; duration?: number; entries?: AIEntry[]; remote?: boolean; waitingOn?: { id: string; description: string }[] }
+  | { type: 'ai'; id: string; question: string; content: string; suggestedCommands: string[]; streaming: boolean; duration?: number; entries?: AIEntry[]; remote?: boolean; waitingOn?: { id: string; description: string }[]; setup?: ProviderSetup }
   | { type: 'approval'; id: string; command: string; toolUseId: string; toolName: string; status: 'pending' | 'approved' | 'rejected'; input?: unknown; answers?: Record<string, string> }
   | { type: 'sudo'; id: string; requestId: string; prompt: string; status: 'pending' | 'answered' | 'cancelled' | 'auto' | 'refused' };
 
@@ -34,6 +35,8 @@ interface BlockListProps {
   onAskAI: (block: SegmentedBlock) => void;
   onRerun: (command: string) => void;
   onRunSuggested: (command: string) => void;
+  /** Runs the sign-in (or install) a provider setup banner offers. */
+  onProviderSetup?: (setup: ProviderSetup) => void;
   /** `answers` is set only for AskUserQuestion, and is sent back as the tool's input. */
   onToolApprove: (item: DisplayItem & { type: 'approval' }, answers?: Record<string, string>) => void;
   onToolReject: (item: DisplayItem & { type: 'approval' }) => void;
@@ -80,6 +83,7 @@ export function BlockList({
   onAskAI,
   onRerun,
   onRunSuggested,
+  onProviderSetup,
   onToolApprove,
   onToolReject,
   onStopAI,
@@ -255,6 +259,8 @@ export function BlockList({
             duration={item.duration}
             entries={item.entries}
             onRunCommand={onRunSuggested}
+            setup={item.setup}
+            onSetup={onProviderSetup}
             onCopy={onCopy}
             onStop={item.streaming ? onStopAI : undefined}
             aiProvider={aiProvider}

@@ -1,0 +1,99 @@
+.wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.chip:hover,
+.chipOpen {
+  color: var(--text-primary);
+  border-color: var(--text-muted);
+}
+
+.model { color: inherit; }
+
+/* Effort is the secondary fact: dimmer than the model, same line. */
+.sep { opacity: 0.5; }
+.effort { color: var(--color-ai); }
+
+.chev {
+  opacity: 0.6;
+  transition: transform 0.15s;
+}
+.chipOpen .chev { transform: rotate(180deg); }
+
+.menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 50;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  min-width: 220px;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md, 8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.section + .section {
+  padding-left: 4px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.sectionLabel {
+  padding: 2px 8px 4px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.option:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-primary); }
+.optionActive { color: var(--text-primary); }
+
+.check {
+  display: inline-flex;
+  width: 12px;
+  color: var(--color-ai);
+}
